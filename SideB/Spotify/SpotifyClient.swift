@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum SpotifyError: Error, Equatable {
     case notSignedIn
@@ -20,27 +21,40 @@ struct URLSessionTransport: HTTPTransport {
     /// Ten seconds, or less if the request asked for less.
     static func timeout(for request: URLRequest) -> TimeInterval { min(request.timeoutInterval, 10) }
 
+    private let session: URLSession
+
+    init(session: URLSession = .shared) { self.session = session }
+
+    /// Waits no longer than the request's timeout in all. URLSession's own timeout only counts the time between
+    /// bytes, so a reply that keeps trickling in would otherwise hold the caller indefinitely.
     func send(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         var request = request
         request.timeoutInterval = Self.timeout(for: request)
         let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var outcome: Result<(Data, HTTPURLResponse), Error> = .failure(URLError(.unknown))
+        let outcome = OSAllocatedUnfairLock<Result<(Data, HTTPURLResponse), Error>?>(initialState: nil)
         // The completion runs on URLSession's own queue, so waiting here never starves it.
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            if let response = response as? HTTPURLResponse {
-                outcome = .success((data ?? Data(), response))
-            } else {
-                outcome = .failure(error ?? URLError(.badServerResponse))
+        let task = session.dataTask(with: request) { data, response, error in
+            outcome.withLock {
+                if let response = response as? HTTPURLResponse {
+                    $0 = .success((data ?? Data(), response))
+                } else {
+                    $0 = .failure(error ?? URLError(.badServerResponse))
+                }
             }
             done.signal()
-        }.resume()
-        done.wait()
-        return try outcome.get()
+        }
+        task.resume()
+        guard done.wait(timeout: .now() + request.timeoutInterval) == .success else {
+            task.cancel()
+            throw URLError(.timedOut)
+        }
+        return try outcome.withLock { $0 ?? .failure(URLError(.unknown)) }.get()
     }
 }
 
 /// Talks to the Spotify Web API as the signed-in user: adds the access token, renews it shortly before it runs
-/// out or when Spotify says it has, and waits out one rate limit. Safe to call from any thread.
+/// out or when Spotify says it has, and waits out one rate limit unless someone is waiting on the call. Safe to call
+/// from any thread.
 final class SpotifyClient: @unchecked Sendable {
     /// Renew this long before the access token expires.
     private static let refreshMargin: TimeInterval = 60
@@ -98,35 +112,35 @@ final class SpotifyClient: @unchecked Sendable {
 
     /// GETs a Web API URL. Nil for 204 No Content.
     func get(_ url: URL) throws -> Data? {
-        try authorized(URLRequest(url: url))
+        try authorized(URLRequest(url: url), deadline: nil)
     }
 
-    /// PUTs JSON to a Web API URL. Throws unless Spotify accepts it. `timeout` is how long to wait for a reply
-    /// when someone is waiting on it; left out, the transport's own limit applies.
+    /// PUTs JSON to a Web API URL. Throws unless Spotify accepts it. `timeout` is for a call someone is waiting
+    /// on: everything it takes, renewing the sign-in included, ends within it, and a rate limit is reported at
+    /// once rather than waited out. Left out, each request gets the transport's own limit.
     func put(_ url: URL, body: Data, timeout: TimeInterval? = nil) throws {
         var request = URLRequest(url: url)
-        if let timeout { request.timeoutInterval = timeout }
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        _ = try authorized(request)
+        _ = try authorized(request, deadline: timeout.map { now().addingTimeInterval($0) })
     }
 
-    private func authorized(_ base: URLRequest) throws -> Data? {
-        var token = try accessToken(forceRefresh: false)
+    private func authorized(_ base: URLRequest, deadline: Date?) throws -> Data? {
+        var token = try accessToken(forceRefresh: false, deadline: deadline)
         var refreshed = false
         var waited = false
         while true {
             var request = base
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            let (data, response) = try send(request)
+            let (data, response) = try send(request, deadline: deadline)
             switch response.statusCode {
             case 200..<300:
                 return response.statusCode == 204 || data.isEmpty ? nil : data
             case 401 where !refreshed:
                 refreshed = true
-                token = try accessToken(forceRefresh: true)
-            case 429 where !waited:
+                token = try accessToken(forceRefresh: true, deadline: deadline)
+            case 429 where !waited && deadline == nil:
                 waited = true
                 sleep(min(Double(response.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1, 10))
             case 403 where Self.isMissingPermission(data):
@@ -143,13 +157,14 @@ final class SpotifyClient: @unchecked Sendable {
         String(decoding: reply, as: UTF8.self).lowercased().contains("insufficient client scope")
     }
 
-    private func accessToken(forceRefresh: Bool) throws -> String {
+    private func accessToken(forceRefresh: Bool, deadline: Date? = nil) throws -> String {
         guard let current = tokens else { throw SpotifyError.notSignedIn }
         guard forceRefresh || current.expiresAt.timeIntervalSince(now()) < Self.refreshMargin else {
             return current.accessToken
         }
         guard let clientID = clientID() else { throw SpotifyError.notSignedIn }
-        let (data, response) = try send(SpotifyAuth.refreshRequest(refreshToken: current.refreshToken, clientID: clientID))
+        let (data, response) = try send(SpotifyAuth.refreshRequest(refreshToken: current.refreshToken, clientID: clientID),
+                                        deadline: deadline)
         switch response.statusCode {
         case 200:
             guard let renewed = try? SpotifyAuth.tokens(from: data, previous: current, now: now()) else {
@@ -167,7 +182,14 @@ final class SpotifyClient: @unchecked Sendable {
         }
     }
 
-    private func send(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+    /// With a deadline, the request gets only the time left, and isn't sent once there is none.
+    private func send(_ request: URLRequest, deadline: Date? = nil) throws -> (Data, HTTPURLResponse) {
+        var request = request
+        if let deadline {
+            let left = deadline.timeIntervalSince(now())
+            guard left > 0 else { throw SpotifyError.network }
+            request.timeoutInterval = min(request.timeoutInterval, left)
+        }
         do { return try transport.send(request) }
         catch { throw SpotifyError.network }
     }

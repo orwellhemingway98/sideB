@@ -72,6 +72,8 @@ in once and Spotify songs list their album or playlist like Apple Music songs do
   command brings Spotify's window forward. If that is signed out, refused or offline, AppleScript
   `play track "spotify:track:…" in context "spotify:album:…"`, so a click always plays the song, even with an older
   sign-in or no active Connect device.
+  Someone is waiting on the click, so the Web API gets 2.5 s in all (0.16.18): renewing the sign-in and the retry
+  after a 401 share that time, and a 429 goes straight to AppleScript instead of waiting `Retry-After`.
 - **Not signed in:** `SpotifySource` behaves as today (`contextKey`/`context` nil) and the list shows the button.
 
 ## Units
