@@ -1,4 +1,5 @@
 import AppKit
+import Accessibility
 
 /// Follows whatever Apple Music or Spotify is playing (polled every second) and forwards commands to it.
 /// Modelled on ClickWheel's PlayerHub. It never scripts an app that isn't running, since that would
@@ -54,6 +55,8 @@ final class MusicRemote: ObservableObject {
     private let artworkPatience: TimeInterval
     /// How long a failed command's note stays up.
     private let commandNotePatience: TimeInterval
+    /// Says a failure aloud (VoiceOver), every time, even when the note already shows the same words.
+    private let announce: @MainActor (String) -> Void
     private var commandFailureGeneration = 0
     /// Albums and playlists already read, by context id ("playlist:…" / "album:…").
     private var contexts: [String: MusicContext] = [:]
@@ -65,8 +68,10 @@ final class MusicRemote: ObservableObject {
 
     init(sources: [MusicSource],
          every: @escaping (TimeInterval, @escaping @MainActor () -> Void) -> AnyObject = RefreshScheduler.repeatingTimer,
-         artworkPatience: TimeInterval = 1, commandNotePatience: TimeInterval = 5) {
+         artworkPatience: TimeInterval = 1, commandNotePatience: TimeInterval = 5,
+         announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }) {
         self.commandNotePatience = commandNotePatience
+        self.announce = announce
         self.sources = sources
         self.artworkPatience = artworkPatience
         self.every = every
@@ -285,7 +290,7 @@ final class MusicRemote: ObservableObject {
         guard track.trackID != loadingArtworkFor else { return }
         loadingArtworkFor = track.trackID
         let trackID = track.trackID
-        Task {
+        Task { [weak self] in
             let ref = await Task.detached { (try? source.artwork()) ?? .none }.value
             let data: Data?
             switch ref {
@@ -293,15 +298,16 @@ final class MusicRemote: ObservableObject {
             case .url(let url): data = try? await URLSession.shared.data(from: url).0
             case .none: data = nil
             }
-            guard self.loadingArtworkFor == trackID else { return }
+            guard let self, self.loadingArtworkFor == trackID else { return }
             let image = data.flatMap(NSImage.init(data:))
             // A cover that arrives after we gave up on it still goes up; "none" never replaces one.
             if image == nil, self.artworkTrackID == trackID { return }
             self.showArtwork(image, for: trackID)
         }
-        Task {
-            try? await Task.sleep(for: .seconds(artworkPatience))
-            guard self.loadingArtworkFor == trackID, self.artworkTrackID != trackID else { return }
+        let patience = artworkPatience
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(patience))
+            guard let self, self.loadingArtworkFor == trackID, self.artworkTrackID != trackID else { return }
             self.showArtwork(nil, for: trackID)
         }
     }
@@ -338,11 +344,13 @@ final class MusicRemote: ObservableObject {
     private func setCommandFailure(_ text: String?) {
         commandFailureGeneration += 1
         if commandFailure != text { commandFailure = text }
-        guard text != nil else { return }
+        guard let text else { return }
+        announce(text)
         let mine = commandFailureGeneration
-        Task {
-            try? await Task.sleep(for: .seconds(commandNotePatience))
-            guard commandFailureGeneration == mine else { return }
+        let patience = commandNotePatience
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(patience))
+            guard let self, commandFailureGeneration == mine else { return }
             commandFailure = nil
         }
     }

@@ -101,4 +101,13 @@ final class ListRowClickTests: XCTestCase {
         XCTAssertTrue(list.playKeyRow())
         XCTAssertEqual(current, "s2")
     }
+
+    func testAFinishedListIsNotKeptAliveByItsClick() async {
+        await start()
+        list.play(album.tracks[1], in: album)
+        await remote.lastCommand?.value
+        weak var gone = list
+        list = nil
+        XCTAssertNil(gone)
+    }
 }

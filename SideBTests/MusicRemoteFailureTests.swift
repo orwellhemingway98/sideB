@@ -93,4 +93,33 @@ final class MusicRemoteFailureTests: XCTestCase {
         await remote.lastCommand?.value
         XCTAssertEqual(remote.commandFailure, Self.failure)
     }
+
+    func testTheSameFailureAgainIsSaidAgain() async {
+        var said: [String] = []
+        spotify = FakeMusicSource(.spotify)
+        remote = MusicRemote(sources: [spotify], every: { _, _ in NSObject() }, commandNotePatience: 0.05,
+                             announce: { said.append($0) })
+        spotify.play("Japan", id: "s1")
+        await remote.refresh()
+        spotify.commandFailure = .scriptFailed("timed out")
+        remote.next()
+        await remote.lastCommand?.value
+        remote.next()
+        await remote.lastCommand?.value
+        XCTAssertEqual(said, [Self.failure, Self.failure])
+        spotify.commandFailure = nil
+        remote.next()
+        await remote.lastCommand?.value
+        XCTAssertEqual(said.count, 2, "a working command says nothing")
+    }
+
+    func testAFinishedRemoteIsNotKeptAliveByItsNote() async {
+        await start()
+        spotify.commandFailure = .scriptFailed("timed out")
+        remote.next()
+        await remote.lastCommand?.value
+        weak var gone = remote
+        remote = nil
+        XCTAssertNil(gone)
+    }
 }

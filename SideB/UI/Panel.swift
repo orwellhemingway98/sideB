@@ -17,14 +17,17 @@ struct RowLightStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        // Grown by `reach` for the light, the click and the hover alike, then given back so the layout is the
+        // label's own: the whole lit area answers the pointer.
         configuration.label
-            .contentShape(Rectangle().inset(by: -reach))
+            .padding(reach)
+            .contentShape(Rectangle())
             .background {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(.white.opacity(Self.light(current: current, hovering: hovering, pressed: configuration.isPressed)))
-                    .padding(-reach)
             }
             .onHover { hovering = $0 }
+            .padding(-reach)
             .animation(.easeOut(duration: 0.15), value: hovering)
     }
 }
@@ -488,7 +491,6 @@ struct CommandFailureNote: View {
                 .foregroundStyle(onArtwork ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .onAppear { AccessibilityNotification.Announcement(failure).post() }
         }
     }
 }
@@ -627,14 +629,23 @@ struct LibraryGlyph: Shape {
 enum PanelKey: Equatable {
     case playPause, back, forward, up, down, turnCover, library, escape, resume
 
-    init?(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+    /// `characters` is what the key types on the keyboard layout in use (`charactersIgnoringModifiers`): R and ⌘L
+    /// are letters, so they go by it, wherever the layout puts them. The others are the same key on every layout.
+    init?(keyCode: UInt16, characters: String? = nil, modifiers: NSEvent.ModifierFlags) {
         let held = modifiers.intersection([.command, .option, .control, .shift])
+        func types(_ letter: String, qwertyKeyCode: UInt16) -> Bool {
+            characters.map { $0.lowercased() == letter } ?? (keyCode == qwertyKeyCode)
+        }
         if held == .command {
-            guard keyCode == 37 else { return nil }    // L
+            guard types("l", qwertyKeyCode: 37) else { return nil }
             self = .library
             return
         }
         guard held.isEmpty else { return nil }
+        if types("r", qwertyKeyCode: 15) {
+            self = .resume
+            return
+        }
         switch keyCode {
         case 49: self = .playPause
         case 123: self = .back
@@ -643,7 +654,6 @@ enum PanelKey: Equatable {
         case 125: self = .down
         case 36, 76: self = .turnCover              // Return, Enter
         case 53: self = .escape
-        case 15: self = .resume                     // R
         default: return nil
         }
     }
@@ -843,7 +853,8 @@ final class PanelController {
             return event
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let key = PanelKey(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return event }
+            guard let key = PanelKey(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
+                                     modifiers: event.modifierFlags) else { return event }
             let window = event.window
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, window === self.panel else { return false }

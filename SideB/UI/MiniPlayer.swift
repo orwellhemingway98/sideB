@@ -105,7 +105,8 @@ final class MiniPlayerController {
     private func listenForKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let key = PanelKey(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return event }
+            guard let key = PanelKey(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
+                                     modifiers: event.modifierFlags) else { return event }
             let window = event.window
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, window === self.panel else { return false }

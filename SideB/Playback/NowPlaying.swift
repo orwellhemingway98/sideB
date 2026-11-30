@@ -236,6 +236,8 @@ final class NowPlaying: ObservableObject {
     }
 
     func jump(to time: TimeInterval) {
+        // The drag is over either way, even if what it was steering has gone (a song turned stream, say).
+        dragPosition = nil
         guard hasSomethingToSteer else { return }
         generation += 1
         var target = max(0, time)
