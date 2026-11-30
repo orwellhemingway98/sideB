@@ -35,7 +35,7 @@ final class MiniPlayerController {
         return NSSize(width: MiniPlayer.size.width + m.left + m.right, height: MiniPlayer.size.height + m.top + m.bottom)
     }
 
-    private let panel: NSPanel
+    private let panel: MiniPlayerPanel
     private let nowPlaying: NowPlaying
     private let list: ListModel?
     private let onLibrary: () -> Void
@@ -67,7 +67,7 @@ final class MiniPlayerController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         let root = MiniPlayerWindow(nowPlaying: nowPlaying, artwork: artwork ?? ArtworkCache(), list: list,
-                                    onFlip: { listController?.toggle() },
+                                    onFlip: { [weak self] in self?.turnCover() },
                                     onPutBack: { [weak self] in self?.putBack() },
                                     onLibrary: onLibrary)
         let m = Self.shadowMargin
@@ -92,6 +92,14 @@ final class MiniPlayerController {
             // The back turns over; the mini player itself stays, because it floats by choice.
             _ = listController?.handleEscape()
         }
+    }
+
+    /// Turns the cover over, as clicking it does. Turning it is what gives the mini player the keys: the
+    /// playback buttons and a drag leave them with the app being typed in.
+    func turnCover() {
+        listController?.toggle()
+        panel.takesKeys = true
+        panel.makeKey()
     }
 
     private func listenForKeys() {
@@ -129,16 +137,26 @@ final class MiniPlayerController {
     func putBack() {
         listController?.close(animated: false)
         stopListeningForKeys()
+        panel.takesKeys = false
         placement.isPoppedOut = false
         panel.orderOut(nil)
         onPutBack()
     }
 }
 
-/// Takes keys once it's clicked, without bringing sideB forward or taking them before that.
+/// Takes keys only once its cover is turned, and then without bringing sideB forward. A click on the playback
+/// buttons, or a drag, would otherwise take them from the app being typed in, where Space would then pause the
+/// music. Losing them (a click in another window) means another turn to take them back.
 private final class MiniPlayerPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var takesKeys = false
+
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
+
+    override func resignKey() {
+        super.resignKey()
+        takesKeys = false
+    }
 }
 
 private struct MiniPlayerWindow: View {

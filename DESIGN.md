@@ -304,8 +304,9 @@ times and playback buttons along the bottom over a soft dark fade that keeps the
 cover turns it over to its list, exactly as in the panel but with its own list and flip; dragging it (past 3 pt) moves
 it; right-click gives Hide Mini Player, the Library and Quit. It has one pair of names everywhere it's offered: Show
 Mini Player and Hide Mini Player. With nothing playing it is a plain glass tile saying "Nothing playing", with a Find a
-Show pill. It takes the panel's keys once clicked, without bringing sideB forward; Esc only turns its cover back,
-because it floats by choice.
+Show pill. It takes the panel's keys once its cover is turned, without bringing sideB forward, and keeps them until
+another window is clicked; its playback buttons and a drag leave the keys with the app being typed in, where Space would
+otherwise pause the music. Esc only turns its cover back, because it floats by choice.
 
 ### The Cover (signature)
 240 pt artwork with 14 pt corners and the Cover lift. It gives a little under the pointer (scale 1.015) and when
@@ -320,7 +321,7 @@ whenever the pointer is on the panel.
 While the panel is open: Space plays or pauses, ← and → go back and forward (a song, or 15 and 30 seconds), Return turns
 the cover, R resumes the podcast music interrupted (the Resume row shows a faint R keycap), ⌘L opens the Library, Escape
 turns the cover back and then closes the panel. On the back, ↑ and ↓ move the Key Outline and Return plays that row.
-Keys held with ⌘, ⌥ or ⌃ (other than ⌘L) are left to macOS. The mini player answers the same keys once clicked. The menu
+Keys held with ⌘, ⌥ or ⌃ (other than ⌘L) are left to macOS. The mini player answers the same keys once its cover is turned. The menu
 bar menu's Keyboard Shortcuts… lists them all, and the scroll gestures after them.
 
 ### The Menu Bar Strip
