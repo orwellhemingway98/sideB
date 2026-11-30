@@ -29,7 +29,8 @@ of its own and a remote for Apple Music and Spotify, built round the cover, whic
 Keys while the panel is open: Space plays or pauses, ← and → go back and forward, Return turns the cover, ↑ and ↓ move
 through the list on the back, R resumes the podcast music interrupted, ⌘L opens the Library, Esc turns the cover back and
 then closes the panel. **Keyboard Shortcuts…** in the menu bar menu lists them, and the scroll gestures. The mini player
-answers the same keys once you've clicked it, until you click another window; Esc only turns its cover back.
+answers the same keys once you've turned its cover, until you click another window; its playback buttons and dragging it
+leave the keys with the app you're typing in. Esc only turns its cover back.
 
 ## Download
 

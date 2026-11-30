@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import SideB
 
-/// Once clicked, the mini player answers the panel's keys.
+/// Once its cover is turned, the mini player answers the panel's keys; until then they stay with the app in use.
 @MainActor
 final class MiniPlayerKeysTests: XCTestCase {
     private var engine: FakeEngine!
@@ -37,9 +37,57 @@ final class MiniPlayerKeysTests: XCTestCase {
         UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
-    func testItCanTakeKeys() {
-        XCTAssertTrue(mini.window.canBecomeKey)
+    func testItLeavesTheKeysWhereTheyAreUntilTheCoverTurns() {
+        mini.show()
+        XCTAssertFalse(mini.window.canBecomeKey)
         XCTAssertFalse(mini.window.canBecomeMain)
+    }
+
+    private func send(_ types: [NSEvent.EventType]) throws {
+        let center = NSPoint(x: mini.window.frame.width / 2, y: mini.window.frame.height / 2)
+        for type in types {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                                         windowNumber: mini.window.windowNumber, context: nil,
+                                                         eventNumber: 0, clickCount: 1, pressure: 1))
+            mini.window.sendEvent(event)
+        }
+    }
+
+    /// A button press or a drag starts with a mouse-down, which is when a window would take the keys.
+    func testAPressThatIsntATurnLeavesTheKeysWhereTheyAre() throws {
+        mini.show()
+        try send([.leftMouseDown])
+        XCTAssertFalse(mini.window.isKeyWindow)
+    }
+
+    func testClickingTheCoverTurnsItAndGivesItTheKeys() throws {
+        mini.show()
+        try send([.leftMouseDown, .leftMouseUp])
+        XCTAssertTrue(list.showsList)
+        XCTAssertTrue(mini.window.canBecomeKey)
+    }
+
+    func testTurningTheCoverGivesItTheKeys() {
+        mini.show()
+        mini.turnCover()
+        XCTAssertTrue(list.showsList)
+        XCTAssertTrue(mini.window.canBecomeKey)
+    }
+
+    func testOnceItLosesTheKeysItTakesAnotherTurnToGetThemBack() {
+        mini.show()
+        mini.turnCover()
+        mini.window.resignKey()
+        XCTAssertFalse(mini.window.canBecomeKey)
+    }
+
+    func testPuttingItBackForgetsTheKeys() {
+        mini.show()
+        mini.turnCover()
+        mini.putBack()
+        mini.show()
+        XCTAssertFalse(mini.window.canBecomeKey)
     }
 
     func testSpacePlaysAndPauses() {

@@ -685,7 +685,7 @@ enum KeyboardShortcuts {
         \u{2318}L \u{2014} open the Library
         Esc \u{2014} turn the cover back, then close the panel
 
-        They work while the panel is open, and in the mini player once you've clicked it.
+        They work while the panel is open, and in the mini player once you've turned its cover.
 
         Gestures
         Scroll over the line \u{2014} move through the song or episode
