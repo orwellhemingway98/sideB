@@ -179,7 +179,14 @@ final class SpotifyWebAPITests: XCTestCase {
     func testPlayGivesUpSoonOnASlowConnection() throws {
         transport.reply(Self.playPath, .status(204))
         XCTAssertTrue(api.play(trackURI: "spotify:track:T1", contextID: "album:AL1"))
-        XCTAssertEqual(try XCTUnwrap(transport.requests(to: Self.playPath).last).timeoutInterval, 2.5)
+        XCTAssertEqual(try XCTUnwrap(transport.requests(to: Self.playPath).last).timeoutInterval, 2.5, accuracy: 0.05)
+    }
+
+    func testPlayDoesNotWaitOutABusySpotify() {
+        transport.reply(Self.playPath, .status(429, headers: ["Retry-After": "10"]))
+        transport.reply(Self.playPath, .status(204))
+        XCTAssertFalse(api.play(trackURI: "spotify:track:T1", contextID: "album:AL1"))
+        XCTAssertEqual(transport.requests(to: Self.playPath).count, 1)
     }
 
     func testPlayIsFalseWithoutThePermission() {

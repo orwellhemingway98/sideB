@@ -148,6 +148,47 @@ final class SpotifyClientTests: XCTestCase {
         XCTAssertEqual(transport.requests(to: me.path).count, 2)
     }
 
+    // MARK: Someone waiting
+
+    func testAPutSomeoneIsWaitingOnDoesNotWaitOutARateLimit() {
+        signIn()
+        transport.reply(me.path, .status(429, headers: ["Retry-After": "8"]))
+        transport.reply(me.path, .status(204))
+        XCTAssertThrowsError(try client().put(me, body: Data(), timeout: 2.5)) { XCTAssertEqual($0 as? SpotifyError, .http(429)) }
+        XCTAssertEqual(slept, [])
+        XCTAssertEqual(transport.requests(to: me.path).count, 1)
+    }
+
+    func testARenewedSignInFitsInWhatIsLeftOfTheWait() throws {
+        signIn()
+        transport.reply(me.path, .status(401))
+        transport.reply(me.path, .status(204))
+        transport.reply("/api/token", json: #"{"access_token":"B","expires_in":3600}"#)
+        transport.onSend = { [unowned self] _ in now += 1 }
+        try client().put(me, body: Data(), timeout: 2.5)
+        XCTAssertEqual(transport.requests(to: "/api/token").first?.timeoutInterval, 1.5)
+        XCTAssertEqual(transport.requests(to: me.path).last?.timeoutInterval, 0.5)
+    }
+
+    func testAPutGivesUpOnceItsWaitIsUsed() {
+        signIn()
+        transport.reply(me.path, .status(401))
+        transport.reply(me.path, .status(204))
+        transport.reply("/api/token", json: #"{"access_token":"B","expires_in":3600}"#)
+        transport.onSend = { [unowned self] _ in now += 1.5 }
+        XCTAssertThrowsError(try client().put(me, body: Data(), timeout: 2.5)) { XCTAssertEqual($0 as? SpotifyError, .network) }
+        XCTAssertEqual(transport.requests(to: me.path).count, 1)
+    }
+
+    func testAPutSomeoneIsWaitingOnStillRenewsTheSignIn() throws {
+        signIn(expiresIn: 30)
+        transport.reply("/api/token", json: #"{"access_token":"B","expires_in":3600}"#)
+        transport.reply(me.path, .status(204))
+        try client().put(me, body: Data(), timeout: 2.5)
+        XCTAssertEqual(transport.requests(to: "/api/token").first?.timeoutInterval, 2.5)
+        XCTAssertEqual(transport.requests(to: me.path).last?.value(forHTTPHeaderField: "Authorization"), "Bearer B")
+    }
+
     func testPutReportsARefusal() {
         signIn()
         transport.reply(me.path, .status(403))

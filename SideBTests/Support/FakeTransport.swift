@@ -12,6 +12,9 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     private var replies: [String: [Reply]] = [:]
     private var _requests: [URLRequest] = []
 
+    /// Runs as each request is sent, before its reply: lets a test move its clock on, as a slow reply would.
+    var onSend: ((URLRequest) -> Void)?
+
     var requests: [URLRequest] { lock.withLock { _requests } }
     func requests(to path: String) -> [URLRequest] { requests.filter { $0.url?.path == path } }
 
@@ -24,6 +27,7 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         let path = request.url?.path ?? ""
+        onSend?(request)
         let next: Reply? = lock.withLock {
             _requests.append(request)
             guard var queue = replies[path], let first = queue.first else { return nil }
