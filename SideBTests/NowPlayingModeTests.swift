@@ -144,4 +144,13 @@ final class NowPlayingModeTests: XCTestCase {
         XCTAssertNil(nowPlaying.scrubPosition)
         XCTAssertEqual(spotify.commands, [], "a live stream has no position to scrub to")
     }
+
+    func testADragEndingAfterTheSongLosesItsLengthGoesBackToTheRealPlace() async {
+        await startMusic(position: 30)
+        nowPlaying.previewDrag(to: 100)
+        spotify.play("Blue Hour Drive", id: "s1", position: 30, duration: 0)   // the same song, now a stream
+        await remote.refresh()
+        nowPlaying.jump(to: 100)
+        XCTAssertNil(nowPlaying.dragPosition)
+    }
 }

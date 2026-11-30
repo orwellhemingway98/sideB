@@ -67,4 +67,16 @@ final class KeyboardShortcutsTests: XCTestCase {
             XCTAssertTrue(text.contains(key), "missing \(key)")
         }
     }
+
+    func testRIsTheKeyThatTypesR() {
+        // Dvorak: R sits where QWERTY has O (31), and QWERTY's R key (15) types P.
+        XCTAssertEqual(PanelKey(keyCode: 31, characters: "r", modifiers: []), .resume)
+        XCTAssertNil(PanelKey(keyCode: 15, characters: "p", modifiers: []))
+        XCTAssertEqual(PanelKey(keyCode: 15, characters: "R", modifiers: []), .resume, "Caps Lock")
+    }
+
+    func testCommandLIsTheKeyThatTypesL() {
+        XCTAssertEqual(PanelKey(keyCode: 35, characters: "l", modifiers: .command), .library)
+        XCTAssertNil(PanelKey(keyCode: 37, characters: "n", modifiers: .command))
+    }
 }

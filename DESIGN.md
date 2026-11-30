@@ -265,7 +265,7 @@ is the podcast queue, so it shows only under a podcast and never beside this row
 In the panel, plain centred text in Quiet Ink at 11 pt, with no container, under the playback buttons so the buttons
 never move. The mini player shows the same notes on Note Glass (see Mini Player). A
 failed music command says so ("Spotify didn't respond. Try again.") for five seconds, until a command works, or until
-the song changes. A Spotify sign-in that predates a permission asks to be renewed, with a Sign In Again pill, until it
+the song changes; VoiceOver hears it each time a command fails, the same words again included. A Spotify sign-in that predates a permission asks to be renewed, with a Sign In Again pill, until it
 is; other refusals, like no Premium or no active device, never ask.
 
 ### List Rows

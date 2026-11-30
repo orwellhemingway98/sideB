@@ -76,10 +76,11 @@ final class ListModel: ObservableObject {
         clickGeneration += 1
         let mine = clickGeneration
         let command = remote.lastCommand
-        Task {
+        let patience = rowPatience
+        Task { [weak self, weak remote] in
             await command?.value
-            if remote.commandFailure == nil { try? await Task.sleep(for: .seconds(rowPatience)) }
-            guard mine == clickGeneration else { return }
+            if remote?.commandFailure == nil { try? await Task.sleep(for: .seconds(patience)) }
+            guard let self, mine == clickGeneration else { return }
             await reload()
         }
     }
